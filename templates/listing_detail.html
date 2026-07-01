@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}{{ listing.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Quay lại
+        </a>
+
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center mb-3">
+                    <span class="category-badge me-2">
+                        <i class="bi {{ listing.category_icon }}"></i> {{ listing.category_label }}
+                    </span>
+                    {% if listing.price == 0 %}
+                    <span class="badge bg-success fs-6">Miễn phí</span>
+                    {% else %}
+                    <span class="badge bg-warning text-dark fs-6">{{ "{:,.0f}".format(listing.price) }}đ</span>
+                    {% endif %}
+                    <span class="badge bg-{{ 'primary' if listing.status == 'available' else 'secondary' }} ms-2">
+                        {{ 'Còn hàng' if listing.status == 'available' else 'Hết hàng' }}
+                    </span>
+                </div>
+
+                <h2>{{ listing.title }}</h2>
+
+                {% if listing.image_data %}
+                <div class="text-center my-3">
+                    <img src="{{ listing.image_data }}" class="img-fluid rounded" style="max-height:400px" alt="{{ listing.title }}">
+                </div>
+                {% endif %}
+
+                {% if listing.description %}
+                <p class="text-muted mt-3">{{ listing.description }}</p>
+                {% endif %}
+
+                <div class="row mt-3">
+                    {% if listing.available_date %}
+                    <div class="col-auto">
+                        <span class="text-muted"><i class="bi bi-calendar3"></i> Ngày: <strong>{{ listing.available_date.strftime('%d/%m/%Y') }}</strong></span>
+                    </div>
+                    {% endif %}
+                    <div class="col-auto">
+                        <span class="text-muted"><i class="bi bi-boxes"></i> Còn lại: <strong>{{ listing.remaining_quantity }}/{{ listing.quantity }}</strong></span>
+                    </div>
+                    <div class="col-auto">
+                        <span class="text-muted"><i class="bi bi-clock"></i> Đăng lúc: {{ listing.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Thông tin người bán -->
+        <div class="card shadow-sm mt-3">
+            <div class="card-body">
+                <h5><i class="bi bi-person-badge"></i> Thông tin người bán</h5>
+                <div class="row">
+                    <div class="col-auto">
+                        <i class="bi bi-person"></i> <strong>{{ listing.seller.username }}</strong>
+                    </div>
+                    {% if listing.seller.phone %}
+                    <div class="col-auto">
+                        <i class="bi bi-telephone"></i> {{ listing.seller.phone }}
+                    </div>
+                    {% endif %}
+                    <div class="col-auto">
+                        <i class="bi bi-envelope"></i> {{ listing.seller.email }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Form đặt hàng -->
+        {% if current_user.is_authenticated and listing.status == 'available' and listing.user_id != current_user.id %}
+        <div class="card shadow-sm mt-3">
+            <div class="card-body">
+                <h5><i class="bi bi-bag-plus"></i> Đặt hàng</h5>
+                <form method="post" action="{{ url_for('create_order', listing_id=listing.id) }}">
+                    {{ form.hidden_tag() }}
+                    <div class="row g-2 align-items-end">
+                        <div class="col-auto">
+                            {{ form.quantity.label(class="form-label") }}
+                            {{ form.quantity(class="form-control", style="width:80px", max=listing.remaining_quantity) }}
+                        </div>
+                        <div class="col">
+                            {{ form.note.label(class="form-label") }}
+                            {{ form.note(class="form-control", placeholder="Ghi chú cho người bán (tùy chọn)", rows=1) }}
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-bag-check"></i> Đặt
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% elif not current_user.is_authenticated %}
+        <div class="alert alert-info mt-3">
+            <a href="{{ url_for('login') }}">Đăng nhập</a> để đặt hàng.
+        </div>
+        {% endif %}
+
+        <!-- Owner actions -->
+        {% if current_user.is_authenticated and listing.user_id == current_user.id %}
+        <div class="d-flex gap-2 mt-3">
+            <a href="{{ url_for('edit_listing', listing_id=listing.id) }}" class="btn btn-outline-primary">
+                <i class="bi bi-pencil"></i> Sửa tin
+            </a>
+            <form method="post" action="{{ url_for('delete_listing', listing_id=listing.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Bạn có chắc muốn xóa?')">
+                    <i class="bi bi-trash"></i> Xóa tin
+                </button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

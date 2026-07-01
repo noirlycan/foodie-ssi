@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Đơn của tôi{% endblock %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-bag"></i> Đơn của tôi</h2>
+
+{% if orders %}
+<div class="table-responsive">
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                <th>Sản phẩm</th>
+                <th>Người bán</th>
+                <th>SL</th>
+                <th>Giá</th>
+                <th>Ghi chú</th>
+                <th>Trạng thái</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in orders %}
+            <tr>
+                <td>
+                    <a href="{{ url_for('listing_detail', listing_id=order.listing.id) }}" class="text-decoration-none">
+                        <i class="bi {{ CATEGORY_ICONS.get(order.listing.category, 'bi-box') }}"></i>
+                        {{ order.listing.title }}
+                    </a>
+                </td>
+                <td>
+                    {{ order.listing.seller.username }}
+                    {% if order.listing.seller.phone %}
+                    <br><small class="text-muted">{{ order.listing.seller.phone }}</small>
+                    {% endif %}
+                </td>
+                <td>{{ order.quantity }}</td>
+                <td>
+                    {% if order.listing.price == 0 %}
+                    <span class="text-success">Miễn phí</span>
+                    {% else %}
+                    {{ "{:,.0f}".format(order.listing.price * order.quantity) }}đ
+                    {% endif %}
+                </td>
+                <td>{{ order.note or '-' }}</td>
+                <td>
+                    <span class="badge bg-{{ 'warning text-dark' if order.status == 'pending' else ('success' if order.status == 'confirmed' else 'secondary') }}">
+                        {{ 'Chờ xác nhận' if order.status == 'pending' else ('Đã xác nhận' if order.status == 'confirmed' else 'Đã hủy') }}
+                    </span>
+                </td>
+                <td>
+                    {% if order.status == 'pending' %}
+                    <form method="post" action="{{ url_for('cancel_order', order_id=order.id) }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Hủy đơn này?')">
+                            <i class="bi bi-x"></i> Hủy
+                        </button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="text-center py-5">
+    <i class="bi bi-bag display-1 text-muted"></i>
+    <p class="text-muted mt-3">Bạn chưa đặt đơn nào.</p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">Xem tin đăng</a>
+</div>
+{% endif %}
+{% endblock %}
