@@ -1,24 +1,39 @@
 import os
 import base64
 from datetime import date
+from urllib.parse import urlparse
 
 from flask import Flask, render_template, redirect, url_for, flash, request, abort
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_wtf.csrf import CSRFProtect
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from models import db, User, Listing, Order, CATEGORIES, CATEGORY_LABELS, CATEGORY_ICONS
 from forms import RegisterForm, LoginForm, ListingForm, OrderForm
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-key-change-in-production')
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or os.urandom(32).hex()
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(os.path.abspath(os.path.dirname(__file__)), 'marketplace.db')
-app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 ALLOWED_IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/gif', 'image/webp'}
 
+IMAGE_MAGIC = {
+    b'\x89PNG': 'image/png',
+    b'\xff\xd8\xff': 'image/jpeg',
+    b'GIF87a': 'image/gif',
+    b'GIF89a': 'image/gif',
+    b'RIFF': 'image/webp',
+}
+
 db.init_app(app)
 CSRFProtect(app)
+limiter = Limiter(get_remote_address, app=app, default_limits=["200 per minute"],
+                  storage_uri="memory://")
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 login_manager.login_message = 'Vui lòng đăng nhập để tiếp tục.'
@@ -27,6 +42,34 @@ login_manager.login_message = 'Vui lòng đăng nhập để tiếp tục.'
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
+
+
+@app.after_request
+def set_security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Permissions-Policy'] = 'geolocation=(), camera=(), microphone=()'
+    return response
+
+
+@app.template_filter('mask_phone')
+def mask_phone(value):
+    if not value or len(value) < 4:
+        return value or ''
+    return value[:3] + '***' + value[-3:]
+
+
+@app.template_filter('mask_email')
+def mask_email(value):
+    if not value or '@' not in value:
+        return value or ''
+    local, domain = value.split('@', 1)
+    if len(local) <= 2:
+        masked = local[0] + '***'
+    else:
+        masked = local[:2] + '***'
+    return masked + '@' + domain
 
 
 @app.context_processor
@@ -47,16 +90,17 @@ def inject_globals():
 # --- Auth ---
 
 @app.route('/register', methods=['GET', 'POST'])
+@limiter.limit("5 per minute")
 def register():
     if current_user.is_authenticated:
         return redirect(url_for('index'))
     form = RegisterForm()
     if form.validate_on_submit():
-        if User.query.filter_by(username=form.username.data).first():
-            flash('Tên đăng nhập đã tồn tại.', 'danger')
-            return render_template('register.html', form=form)
-        if User.query.filter_by(email=form.email.data).first():
-            flash('Email đã được sử dụng.', 'danger')
+        existing = User.query.filter(
+            (User.username == form.username.data) | (User.email == form.email.data)
+        ).first()
+        if existing:
+            flash('Tên đăng nhập hoặc email đã được sử dụng.', 'danger')
             return render_template('register.html', form=form)
         user = User(
             username=form.username.data,
@@ -72,6 +116,7 @@ def register():
 
 
 @app.route('/login', methods=['GET', 'POST'])
+@limiter.limit("10 per minute")
 def login():
     if current_user.is_authenticated:
         return redirect(url_for('index'))
@@ -81,12 +126,14 @@ def login():
         if user and check_password_hash(user.password_hash, form.password.data):
             login_user(user)
             next_page = request.args.get('next')
+            if next_page and urlparse(next_page).netloc != '':
+                next_page = None
             return redirect(next_page or url_for('index'))
         flash('Sai tên đăng nhập hoặc mật khẩu.', 'danger')
     return render_template('login.html', form=form)
 
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
 @login_required
 def logout():
     logout_user()
@@ -110,21 +157,41 @@ def index():
             query = query.filter_by(available_date=d)
         except ValueError:
             pass
-    listings = query.order_by(Listing.created_at.desc()).all()
-    return render_template('index.html', listings=listings, categories=CATEGORIES,
+    page = request.args.get('page', 1, type=int)
+    pagination = query.order_by(Listing.created_at.desc()).paginate(page=page, per_page=30, error_out=False)
+    return render_template('index.html', listings=pagination.items, pagination=pagination,
+                           categories=CATEGORIES,
                            selected_category=category, selected_date=date_filter)
+
+
+@app.route('/user/<username>')
+def user_profile(username):
+    user = User.query.filter_by(username=username).first_or_404()
+    page = request.args.get('page', 1, type=int)
+    pagination = Listing.query.filter_by(user_id=user.id, status='available').order_by(
+        Listing.created_at.desc()).paginate(page=page, per_page=30, error_out=False)
+    return render_template('user_profile.html', seller=user, listings=pagination.items,
+                           pagination=pagination)
+
+
+def validate_image_magic(data):
+    for magic, mime in IMAGE_MAGIC.items():
+        if data[:len(magic)] == magic:
+            return mime
+    return None
 
 
 def encode_image(file_storage):
     if not file_storage or not file_storage.filename:
         return None
-    if file_storage.content_type not in ALLOWED_IMAGE_TYPES:
-        return None
     data = file_storage.read()
-    if len(data) > 5 * 1024 * 1024:
+    if not data or len(data) > 2 * 1024 * 1024:
+        return None
+    mime = validate_image_magic(data)
+    if not mime or mime not in ALLOWED_IMAGE_TYPES:
         return None
     b64 = base64.b64encode(data).decode('utf-8')
-    return f"data:{file_storage.content_type};base64,{b64}"
+    return f"data:{mime};base64,{b64}"
 
 
 @app.route('/post', methods=['GET', 'POST'])
@@ -181,7 +248,9 @@ def create_order(listing_id):
             note=form.note.data,
         )
         db.session.add(order)
-        if listing.remaining_quantity - form.quantity.data <= 0:
+        db.session.flush()
+        db.session.refresh(listing)
+        if listing.remaining_quantity <= 0:
             listing.status = 'sold'
         db.session.commit()
         flash('Đặt hàng thành công! Liên hệ người bán để nhận.', 'success')
@@ -229,17 +298,19 @@ def delete_listing(listing_id):
 @app.route('/my-listings')
 @login_required
 def my_listings():
-    listings = Listing.query.filter_by(user_id=current_user.id).order_by(
-        Listing.created_at.desc()).all()
-    return render_template('my_listings.html', listings=listings)
+    page = request.args.get('page', 1, type=int)
+    pagination = Listing.query.filter_by(user_id=current_user.id).order_by(
+        Listing.created_at.desc()).paginate(page=page, per_page=30, error_out=False)
+    return render_template('my_listings.html', listings=pagination.items, pagination=pagination)
 
 
 @app.route('/my-orders')
 @login_required
 def my_orders():
-    orders = Order.query.filter_by(buyer_id=current_user.id).order_by(
-        Order.created_at.desc()).all()
-    return render_template('my_orders.html', orders=orders)
+    page = request.args.get('page', 1, type=int)
+    pagination = Order.query.filter_by(buyer_id=current_user.id).order_by(
+        Order.created_at.desc()).paginate(page=page, per_page=30, error_out=False)
+    return render_template('my_orders.html', orders=pagination.items, pagination=pagination)
 
 
 @app.route('/order/<int:order_id>/confirm', methods=['POST'])
@@ -267,11 +338,11 @@ def cancel_order(order_id):
         order.listing.status = 'available'
     db.session.commit()
     flash('Đã hủy đơn.', 'info')
-    return redirect(request.referrer or url_for('index'))
+    return redirect(url_for('index'))
 
 
 with app.app_context():
     db.create_all()
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5001)
+    app.run(debug=os.environ.get('FLASK_DEBUG', '').lower() == 'true', port=5001)

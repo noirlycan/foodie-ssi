@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Gian hàng {{ seller.username }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Quay lại
+        </a>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="rounded-circle bg-gradient-primary text-white d-flex align-items-center justify-content-center me-3" style="width:56px;height:56px;font-size:1.5rem;">
+                        <i class="bi bi-person"></i>
+                    </div>
+                    <div>
+                        <h4 class="mb-0">{{ seller.username }}</h4>
+                        <small class="text-muted">Tham gia từ {{ seller.created_at.strftime('%d/%m/%Y') }}</small>
+                        {% if current_user.is_authenticated %}
+                        <div class="mt-1">
+                            {% if seller.phone %}
+                            <small><i class="bi bi-telephone"></i> {{ seller.phone }}</small>
+                            {% endif %}
+                            <small class="ms-2"><i class="bi bi-envelope"></i> {{ seller.email }}</small>
+                        </div>
+                        {% else %}
+                        <div class="mt-1">
+                            <small class="text-muted"><a href="{{ url_for('login') }}">Đăng nhập</a> để xem liên hệ</small>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h5 class="mb-3"><i class="bi bi-shop"></i> Tin đang bán ({{ listings|length }})</h5>
+
+        {% if listings %}
+        <div class="row g-3">
+            {% for listing in listings %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card shadow-sm h-100 listing-card">
+                    {% if listing.image_data %}
+                    <img src="{{ listing.image_data }}" class="card-img-top listing-img" alt="{{ listing.title }}">
+                    {% endif %}
+                    <div class="card-body">
+                        <span class="category-badge mb-2 d-inline-block">
+                            <i class="bi {{ listing.category_icon }}"></i> {{ listing.category_label }}
+                        </span>
+                        <h6 class="card-title">
+                            <a href="{{ url_for('listing_detail', listing_id=listing.id) }}" class="text-decoration-none stretched-link">
+                                {{ listing.title }}
+                            </a>
+                        </h6>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-primary">
+                                {% if listing.price == 0 %}Miễn phí{% else %}{{ "{:,.0f}".format(listing.price) }}đ{% endif %}
+                            </span>
+                            <small class="text-muted">Còn {{ listing.remaining_quantity }}/{{ listing.quantity }}</small>
+                        </div>
+                        {% if listing.available_date %}
+                        <small class="text-muted"><i class="bi bi-calendar3"></i> {{ listing.available_date.strftime('%d/%m/%Y') }}</small>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if pagination.pages > 1 %}
+        <nav class="mt-4">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item"><a class="page-link" href="?page={{ pagination.prev_num }}">&laquo;</a></li>
+                {% endif %}
+                {% for p in pagination.iter_pages() %}
+                {% if p %}
+                <li class="page-item {{ 'active' if p == pagination.page }}"><a class="page-link" href="?page={{ p }}">{{ p }}</a></li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+                {% endif %}
+                {% endfor %}
+                {% if pagination.has_next %}
+                <li class="page-item"><a class="page-link" href="?page={{ pagination.next_num }}">&raquo;</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="text-center py-5">
+            <i class="bi bi-inbox display-1 text-muted"></i>
+            <p class="text-muted mt-3">Chưa có tin đăng bán nào.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

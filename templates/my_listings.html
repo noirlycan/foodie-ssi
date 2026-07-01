@@ -66,8 +66,8 @@
                         <td>{{ order.quantity }}</td>
                         <td>{{ order.note or '-' }}</td>
                         <td>
-                            {% if order.buyer.phone %}{{ order.buyer.phone }}{% endif %}
-                            <br><small>{{ order.buyer.email }}</small>
+                            {% if order.buyer.phone %}{{ order.buyer.phone|mask_phone }}{% endif %}
+                            <br><small>{{ order.buyer.email|mask_email }}</small>
                         </td>
                         <td>
                             <span class="badge bg-{{ 'warning text-dark' if order.status == 'pending' else ('success' if order.status == 'confirmed' else 'secondary') }}">

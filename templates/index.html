@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Chợ Nội Bộ - Trang chủ{% endblock %}
+{% block title %}Tạp hoá nhỏ MDP - Trang chủ{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between mb-4">
@@ -73,7 +73,7 @@
                 </div>
             </div>
             <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">
-                <small class="text-muted"><i class="bi bi-person"></i> {{ listing.seller.username }}</small>
+                <small class="text-muted"><i class="bi bi-person"></i> <a href="{{ url_for('user_profile', username=listing.seller.username) }}" class="text-decoration-none">{{ listing.seller.username }}</a></small>
                 <a href="{{ url_for('listing_detail', listing_id=listing.id) }}" class="btn btn-sm btn-outline-primary">
                     Xem <i class="bi bi-arrow-right"></i>
                 </a>

@@ -58,8 +58,9 @@
                 <h5><i class="bi bi-person-badge"></i> Thông tin người bán</h5>
                 <div class="row">
                     <div class="col-auto">
-                        <i class="bi bi-person"></i> <strong>{{ listing.seller.username }}</strong>
+                        <i class="bi bi-person"></i> <strong><a href="{{ url_for('user_profile', username=listing.seller.username) }}" class="text-decoration-none">{{ listing.seller.username }}</a></strong>
                     </div>
+                    {% if current_user.is_authenticated %}
                     {% if listing.seller.phone %}
                     <div class="col-auto">
                         <i class="bi bi-telephone"></i> {{ listing.seller.phone }}
@@ -68,6 +69,11 @@
                     <div class="col-auto">
                         <i class="bi bi-envelope"></i> {{ listing.seller.email }}
                     </div>
+                    {% else %}
+                    <div class="col-auto">
+                        <small class="text-muted"><a href="{{ url_for('login') }}">Đăng nhập</a> để xem liên hệ</small>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
